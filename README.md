@@ -1,8 +1,29 @@
+# Windows data collection for Percona Support
+
+When a customer runs MySQL, PostgreSQL or MongoDB on Windows, the first questions are the usual ones: how much memory, what disks, is the write cache on, what is the power plan, is antivirus scanning the data directory, and what did the host do during the slow minute. On Linux, Support gets all of that from `pt-summary`, `vmstat`, `iostat`, `mpstat`, `pidstat` and `top`. On Windows, none of those exist, and the customer collects screenshots of Task Manager.
+
+This repository ports that data collection to Windows. Each tool writes the same format as its Linux counterpart, so you read the output the way you read a Linux case.
+
+| Tool | Linux equivalent | Status |
+|---|---|---|
+| [`pt-summary.ps1`](#pt-summaryps1) | [pt-summary](https://docs.percona.com/percona-toolkit/pt-summary.html) | Tested on Windows 11 as a standard user |
+| [`pt-winstat.ps1`](#pt-winstatps1) | `vmstat`, `mpstat -P ALL`, `iostat -dx`, `pidstat`, `pidstat -d`, `top -b` | Not tested on Windows yet |
+| [`pt-winevents.ps1`](#other-tools) | `dmesg`, `journalctl` | Not tested on Windows yet |
+| [`pt-winconfig.ps1`](#other-tools) | `sysctl -a`, `df`, `mount`, `lsblk`, `swapon` | Not tested on Windows yet |
+| [`pt-pg-summary.ps1`](#other-tools) | [pt-pg-summary](https://docs.percona.com/percona-toolkit/pt-pg-summary.html) | SQL part tested against PostgreSQL 16 and 17; Windows part not tested yet |
+| [`pt-winnet.ps1`](#other-tools) | `netstat`, `ss` | Not tested on Windows yet |
+| [`pt-winlsof.ps1`](#other-tools) | `lsof` | Not tested on Windows yet |
+| [`pt-wintcpdump.ps1`](#other-tools) | `tcpdump` | Not tested on Windows yet |
+| [`pt-winperf.ps1`](#other-tools) | `perf record`, `strace` | Not tested on Windows yet |
+| [`pt-wincrash.ps1`](#other-tools) | core dumps, `gdb`, pt-pmp | Not tested on Windows yet |
+
+Every tool is a single PowerShell script with the same rules as `pt-summary.ps1`: it runs on Windows PowerShell 5.1 with no modules to install, writes UTF-8 text that you can read on Linux, uses names that are the same in every Windows language, and is read-only unless a switch says otherwise. Copy the `.ps1` file to the server and run it.
+
+Planned tools are listed in [ROADMAP.md](ROADMAP.md).
+
 # pt-summary.ps1
 
-When a customer runs MySQL, PostgreSQL or MongoDB on Windows, the first questions are the usual ones: how much memory, what disks, is the write cache on, what is the power plan, is antivirus scanning the data directory. On Linux you get all of that from one `pt-summary` run. On Windows you collect it by hand from `systeminfo`, Task Manager, Disk Management and a few PowerShell one-liners, and something is always missing.
-
-`pt-summary.ps1` is a port of [pt-summary](https://docs.percona.com/percona-toolkit/pt-summary.html) from Percona Toolkit to Windows. It prints the same sections in the same layout, so you read it the way you read a Linux report.
+`pt-summary.ps1` is a port of [pt-summary](https://docs.percona.com/percona-toolkit/pt-summary.html) from Percona Toolkit to Windows. It prints the same sections in the same layout.
 
 ## Requirements
 
@@ -82,18 +103,100 @@ Anything that fails to collect is listed under **Collection Warnings** at the en
 
 `Get-Counter` takes counter paths such as `\Processor(_Total)\% Idle Time`, and those paths are translated on non-English Windows. A script that uses them fails on a Spanish or German server. The `Win32_PerfRawData_*` CIM classes have the same names in every language, so the script reads two raw samples and computes rates itself. Numbers are also formatted with the invariant culture, so a `es-ES` server prints `31.5G`, not `31,5G`.
 
+# pt-winstat.ps1
+
+The Linux data collection for a performance case runs six samplers for a minute:
+
+```
+vmstat 1 60;  mpstat -u -P ALL 1 60;  iostat -dx 1 60
+pidstat 1 60; pidstat -d 1 60;        top -b -c -n 24 -d 5
+```
+
+`pt-winstat.ps1` reads the raw performance counters once per interval and writes the same six files, `vmstat`, `mpstat`, `iostat`, `pidstat`, `pidstat_d` and `top`, with the Linux column names wherever Windows has an equivalent counter. Each file starts with a sysstat-style banner with the host name and CPU count, and a comment line that explains the Windows-specific columns.
+
+It has the same requirements as `pt-summary.ps1`: PowerShell 5.1, no modules, read-only, and raw `Win32_PerfRawData_*` classes so it works on non-English Windows.
+
+## Usage
+
+Run it from an elevated PowerShell prompt, so the USER column is complete:
+
+```
+PS C:\> powershell -ExecutionPolicy Bypass -File .\pt-winstat.ps1 -Dest C:\temp\pt
+pt-winstat.ps1 wrote vmstat, mpstat, iostat, pidstat, pidstat_d, top to C:\temp\pt
+```
+
+The default run takes 60 seconds. To watch a longer window with fewer files, for example one hour every 5 seconds:
+
+```
+PS C:\> .\pt-winstat.ps1 -Dest C:\temp\pt -Interval 5 -Count 720 -Tools vmstat,iostat
+```
+
+| Option | Description |
+|---|---|
+| `-Dest <dir>` | Output directory. Default `.\pt-winstat-<host>-<timestamp>`. |
+| `-Interval <n>` | Seconds between samples. Default 1. |
+| `-Count <n>` | Rows per tool. Default 60. |
+| `-TopDelay <n>` | Seconds between `top` snapshots. Default 5. CPU usage is averaged over the delay, like `top -d`. |
+| `-Tools <list>` | Any of `vmstat`, `mpstat`, `iostat`, `pidstat`, `pidstat_d`, `top`. Default all. |
+| `-CommandLine` | Show full command lines in `top`, like `top -c`. Off by default, because command lines can contain passwords. |
+
+`pt-winstat.log` in the same directory records the host, the parameters and any collection warnings.
+
+## How the columns map
+
+| File | Columns | Windows source |
+|---|---|---|
+| `vmstat` | `r` processor queue, `dq` disk queue, `avail`, `free`, `standby`, `modif`, `commit` (MB), `%pf` page file used, `pi`/`po`/`pf` pages in, out and faults per second, `bi`/`bo` disk kB/s, `in`, `cs`, `us sy hi si id` | `PerfOS_System`, `PerfOS_Memory`, `PerfOS_PagingFile`, `PerfDisk_PhysicalDisk`, `Counters_ProcessorInformation` |
+| `mpstat` | `%usr %sys %irq %soft %idle intr/s %maxfreq` per logical CPU, and an `Average:` block | `Counters_ProcessorInformation` |
+| `iostat` | `r/s rkB/s r_await rareq-sz w/s wkB/s w_await wareq-sz aqu-sz qlen %util` per physical disk | `PerfDisk_PhysicalDisk` |
+| `pidstat` | `%usr %system %CPU` for processes with CPU activity, and an `Average:` block | `PerfProc_Process` |
+| `pidstat_d` | `kB_rd/s kB_wr/s rd_op/s wr_op/s kB_oth/s` for processes with I/O activity | `PerfProc_Process` |
+| `top` | Header with uptime, CPU, memory lists and commit, then every process with `%CPU %MEM WS PRIV HANDLES THR TIME+` | All of the above, plus `Win32_Process` for the path |
+
+A few Linux concepts have no Windows counter, and the tool says so instead of printing zeros:
+
+- **No iowait or steal.** Windows does not account time waiting for I/O as a CPU state. Use `aqu-sz` and `r_await`/`w_await` in `iostat` instead.
+- **`%irq` and `%soft` are interrupt and DPC time.** Windows counts both inside privileged time, so `%sys` here is privileged time minus both, as on Linux.
+- **No request merging.** There is no `rrqm/s` or `wrqm/s`.
+- **Process I/O is not only disk I/O.** `pidstat_d` uses the process I/O counters, which include file reads served from cache, network and device I/O.
+
+Rates come from each counter's own timestamps, so a sample that starts late does not inflate or deflate the numbers. Late samples are counted in `pt-winstat.log`.
+
+# Other tools
+
+Each script documents itself: run it with `-Help`. A short guide:
+
+| Script | Typical run | Output |
+|---|---|---|
+| `pt-winevents.ps1` | `.\pt-winevents.ps1 -Dest C:\temp\pt -Days 7` | System and Application logs as text and CSV, a summary of reboots, service failures, crashes, low memory (event 2004), disk errors and PostgreSQL events, and whether the log still covers the window |
+| `pt-winconfig.ps1` | `.\pt-winconfig.ps1 -Dest C:\temp\pt` | `sysctl` (registry), `df`, `mount`, `lsblk`, `swapon`, `power`, `boot`, `net`, `time`, `fsutil`, `services`, `hotfixes` |
+| `pt-pg-summary.ps1` | `.\pt-pg-summary.ps1 -Dest C:\temp\pt -AskPassword` | Every PostgreSQL instance found from services, processes and the registry: configuration files (passwords redacted), `pg_controldata`, latest logs, Windows checks (antivirus exclusions, Lock Pages in Memory vs `huge_pages`, desktop heap, orphaned processes), and the pt-pg-summary SQL sections |
+| `pt-winnet.ps1` | `.\pt-winnet.ps1 -Dest C:\temp\pt -Port 5432` | `netstat -ano`, `netstat -s`, an `ss`-style table with process names, and a summary by state, port, client and process, with ephemeral port usage |
+| `pt-winlsof.ps1` | `.\pt-winlsof.ps1 -Dest C:\temp\pt -Path D:\pgdata` | Processes other than PostgreSQL that hold PGDATA files open (Restart Manager API), third-party DLLs loaded in `postgres.exe`, sockets |
+| `pt-wintcpdump.ps1` | `.\pt-wintcpdump.ps1 -Dest C:\temp\pt -Duration 60` | `capture.pcapng` from `pktmon`, for `tcpdump -r` or Wireshark. Administrator |
+| `pt-winperf.ps1` | `.\pt-winperf.ps1 -Dest C:\temp\pt -Mode cpu` | A `wpr` trace (`.etl`) with CPU stacks (`-Mode cpu`) or file, disk and registry I/O (`-Mode io`), for Windows Performance Analyzer. Administrator |
+| `pt-wincrash.ps1` | `.\pt-wincrash.ps1 -Dest C:\temp\pt` | WER crash reports with faulting module and exception code, LocalDumps and kernel dump settings, existing dumps. `-EnableLocalDumps` prepares for the next crash; `-DumpProcessName postgres` writes dumps now |
+
+# Privacy and feedback
+
 ## Privacy
 
-Like pt-summary, the report includes the hostname, serial number, process names and remote IP addresses of open connections. Command lines are not collected, because they can contain passwords. Review the report and `pt-summary-samples.json` before you attach them to a ticket.
+Like pt-summary, the reports include the hostname, serial number, process names and remote IP addresses of open connections. Command lines are not collected unless you pass `-CommandLine` to `pt-winstat.ps1`, because they can contain passwords. Review the output files and `pt-summary-samples.json` before you attach them to a ticket.
 
 ## Limitations
 
-- Testing so far covers Windows 11 Pro 26H2, as a standard user. The Administrator-only paths (write cache, Defender exclusions, `Get-MMAgent`, `secedit`) and Windows Server are not tested yet.
+- `pt-summary.ps1` testing so far covers Windows 11 Pro 26H2, as a standard user. The Administrator-only paths (write cache, Defender exclusions, `Get-MMAgent`, `secedit`) and Windows Server are not tested yet.
 - Windows reports `CurrentClockSpeed` from SMBIOS, which is often the base clock, not the current frequency.
 - `UsedRSS` is the sum of working sets, so shared pages are counted more than once, as on Linux.
+- The tools other than `pt-summary.ps1` have not run on Windows yet. Expect fixes after the first test runs.
+- On hosts with more than 64 logical CPUs, `mpstat` labels CPUs as `group,cpu` (for example `1,3`), as Windows does.
 
 ## Feedback
 
 Reports from real servers are the most useful input, especially from Windows Server, hosts with a RAID controller, and multi-socket NUMA machines. If a section is wrong or missing, open an issue with the report attached.
 
 Reference: [pt-summary documentation](https://docs.percona.com/percona-toolkit/pt-summary.html).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE). Contributions are welcome under the same license.

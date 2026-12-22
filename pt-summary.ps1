@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Part of pt-windows: https://github.com/zelmario/pt-windows
+
 <#
 .SYNOPSIS
     Summarize system information on a Windows host in the format of
