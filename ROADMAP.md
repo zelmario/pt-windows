@@ -19,9 +19,9 @@ Built-in Windows components come first, because many customers cannot install so
 | perf | `pt-winperf.ps1` | `wpr.exe` CPU sampling to `.etl`, analyzed with WPA on Windows | Written |
 | strace | `pt-winperf.ps1` | No syscall tracer on Windows. ETW file I/O and registry profiles in `wpr`, or Process Monitor when installed | Written |
 | gdb, core dumps, pt-pmp | `pt-wincrash.ps1` | WER LocalDumps for `postgres.exe` (check, and configure only with an explicit switch), WER reports, `procdump` when installed | Written |
-| pt-stalk | `pt-winstalk.ps1` | Trigger loop that runs the tools above | Planned |
-| pg_gather | `psql.exe -o` | Unchanged SQL script, see item 7 | Planned in `pt-pg-collect.ps1` |
-| The full PostgreSQL recipe | `pt-pg-collect.ps1` | Runs everything and packs a zip | Planned |
+| pt-stalk | `pt-winstalk.ps1` | Trigger loop that runs the tools above | Written |
+| pg_gather | `psql.exe` with stdout redirected by `Start-Process` | Unchanged SQL script, see item 7 | Written in `pt-pg-collect.ps1`, import tested |
+| The full PostgreSQL recipe | `pt-pg-collect.ps1` | Runs everything and packs a zip | Written |
 
 ## What PostgreSQL cases ask for
 
@@ -52,7 +52,7 @@ The few PostgreSQL on Windows cases in the history show the gaps. Customers sent
    - Copy `postgresql.conf`, `postgresql.auto.conf`, `pg_hba.conf` and `pg_ident.conf`, the `pg_controldata` output and the latest logs, or the PostgreSQL Event Log entries when `log_destination = eventlog`.
    - Windows checks: antivirus exclusions for PGDATA and bin, Lock Pages in Memory for the service account (needed for `huge_pages`), NTFS cluster size, compression and encryption on PGDATA, and `postmaster.pid`.
    - pgbouncer configuration when a pgbouncer service exists.
-7. **pg_gather on Windows.** Download with `Invoke-WebRequest`, find `psql.exe` under `C:\Program Files\PostgreSQL\<version>\bin`, and write with `psql -o out.tsv`, never `>`, because Windows PowerShell 5.1 writes UTF-16. Test whether the pg_gather report accepts a TSV with CRLF line endings.
+7. **pg_gather on Windows.** Download with `Invoke-WebRequest`, find `psql.exe` under `C:\Program Files\PostgreSQL\<version>\bin`, and redirect stdout with `Start-Process -RedirectStandardOutput`. Not `psql -o`, because `gather.sql` writes its `COPY` headers with `\echo`, which goes to stdout, and the TSV without them fails to import. Not `>`, because Windows PowerShell 5.1 writes UTF-16. psql.exe writes CRLF, so the file is converted to LF; tested: the converted file is byte-identical to the Linux output and imports with 0 errors.
 8. **`pt-pg-collect.ps1`: the full recipe in one command.** Runs everything above and packs the result with `Compress-Archive`, instead of `tar`.
 9. **`pt-winstalk.ps1`, a pt-stalk equivalent.** Trigger-based collection. Depends on item 2.
 10. **`pt-winnet.ps1`, `pt-winlsof.ps1`, `pt-wintcpdump.ps1`, `pt-winperf.ps1`.** The netstat, lsof, tcpdump, perf and strace equivalents from the table above.

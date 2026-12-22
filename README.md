@@ -16,6 +16,8 @@ This repository ports that data collection to Windows. Each tool writes the same
 | [`pt-wintcpdump.ps1`](#other-tools) | `tcpdump` | Not tested on Windows yet |
 | [`pt-winperf.ps1`](#other-tools) | `perf record`, `strace` | Not tested on Windows yet |
 | [`pt-wincrash.ps1`](#other-tools) | core dumps, `gdb`, pt-pmp | Not tested on Windows yet |
+| [`pt-winstalk.ps1`](#other-tools) | [pt-stalk](https://docs.percona.com/percona-toolkit/pt-stalk.html) | Not tested on Windows yet |
+| [`pt-pg-collect.ps1`](#the-full-postgresql-recipe) | The PostgreSQL data collection recipe, including pg_gather | Not tested on Windows yet |
 
 Every tool is a single PowerShell script with the same rules as `pt-summary.ps1`: it runs on Windows PowerShell 5.1 with no modules to install, writes UTF-8 text that you can read on Linux, uses names that are the same in every Windows language, and is read-only unless a switch says otherwise. Copy the `.ps1` file to the server and run it.
 
@@ -161,6 +163,18 @@ A few Linux concepts have no Windows counter, and the tool says so instead of pr
 - **Process I/O is not only disk I/O.** `pidstat_d` uses the process I/O counters, which include file reads served from cache, network and device I/O.
 
 Rates come from each counter's own timestamps, so a sample that starts late does not inflate or deflate the numbers. Late samples are counted in `pt-winstat.log`.
+
+# The full PostgreSQL recipe
+
+Support usually asks for the same set on every PostgreSQL case. On Windows, one command collects it. Copy all the `.ps1` files to one directory on the server, open PowerShell as Administrator, and run:
+
+```
+PS C:\pt> powershell -ExecutionPolicy Bypass -File .\pt-pg-collect.ps1 -AskPassword -Databases appdb
+```
+
+It runs `pt-winstat.ps1` for 60 seconds in the background, then `pt-summary.ps1`, `pt-winconfig.ps1`, `pt-winevents.ps1` (7 days), `pt-winnet.ps1`, `pt-wincrash.ps1`, `pt-pg-summary.ps1` and [pg_gather](https://github.com/percona/support-snippets/tree/master/postgresql/pg_gather). The result is one zip file, `C:\pt\collected\pt-collected-<host>-<timestamp>.zip`, ready to attach to the case.
+
+pg_gather downloads `gather.sql` from GitHub. On a server without internet access, copy the file and pass `-GatherSql C:\path\gather.sql`. The `out-<db>.tsv` files have LF line endings, so the usual pg_gather import works on Linux unchanged.
 
 # Other tools
 

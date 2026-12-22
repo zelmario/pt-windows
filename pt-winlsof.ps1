@@ -68,6 +68,8 @@ param(
 )
 
 $ToolVersion = '0.1.0'
+# Progress bars of a script started by another one (output redirected) would draw on the parent's console.
+if ([Console]::IsOutputRedirected) { $ProgressPreference = 'SilentlyContinue' }
 $script:Inv  = [Globalization.CultureInfo]::InvariantCulture
 $script:Warnings = New-Object System.Collections.Generic.List[string]
 
