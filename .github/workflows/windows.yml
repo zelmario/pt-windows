@@ -26,7 +26,7 @@ jobs:
     name: PSScriptAnalyzer
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Analyze scripts
         shell: pwsh
         run: |
@@ -47,7 +47,7 @@ jobs:
         shell: [powershell, pwsh]
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The runner image installs PostgreSQL as a disabled service, with
       # PGBIN, PGDATA, PGUSER and PGPASSWORD set in the environment.
@@ -86,7 +86,7 @@ jobs:
 
       - name: Upload the collected data
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pt-windows-${{ matrix.os }}-${{ matrix.shell }}
           path: ${{ runner.temp }}/ci-out

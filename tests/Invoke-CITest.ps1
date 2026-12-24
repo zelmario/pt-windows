@@ -145,8 +145,7 @@ if ($Psql) { $pgArgs = @('-Psql', $Psql) }
 Write-Host "psql: $(if ($Psql) { $Psql } else { 'not found' }), PGPASSWORD set: $([bool]$env:PGPASSWORD)"
 
 # Each case: script, arguments, time limit, files to expect, and whether a
-# failure fails the build. Tools that depend on optional Windows features
-# (wpr, pktmon) only warn.
+# failure fails the build.
 $cases = @(
     @{ S = 'pt-summary.ps1';    A = @('-Sleep', '2', '-SaveSamples', "$Dest\pt-summary\samples", '-OutFile', "$Dest\pt-summary\pt-summary.out"); T = 300
        D = "$Dest\pt-summary"; F = @('pt-summary.out'); R = $true }
@@ -169,9 +168,11 @@ $cases = @(
     @{ S = 'pt-winstalk.ps1';   A = @('-Dest', "$Dest\pt-winstalk", '-CollectNow', '-RunTime', '10', '-PgPort', "$PgPort") + $pgArgs; T = 900
        D = "$Dest\pt-winstalk"; F = @('pt-winstalk.log', '*\vmstat', '*\pg_stat_activity', '*\net\net-summary.txt'); R = $true }
     @{ S = 'pt-winperf.ps1';    A = @('-Dest', "$Dest\pt-winperf", '-Mode', 'cpu', '-Duration', '10'); T = 600
-       D = "$Dest\pt-winperf"; F = @('wpr-cpu.etl'); R = $false }
-    @{ S = 'pt-wintcpdump.ps1'; A = @('-Dest', "$Dest\pt-wintcpdump", '-Duration', '10', '-Port', "$PgPort"); T = 300
-       D = "$Dest\pt-wintcpdump"; F = @('capture.pcapng'); R = $false }
+       D = "$Dest\pt-winperf"; F = @('wpr-cpu.etl'); R = $true }
+    # pktmon does not see loopback traffic, so the capture uses HTTPS to the
+    # internet: port 443, with requests made while it runs.
+    @{ S = 'pt-wintcpdump.ps1'; A = @('-Dest', "$Dest\pt-wintcpdump", '-Duration', '15', '-Port', '443'); T = 300
+       D = "$Dest\pt-wintcpdump"; F = @('capture.pcapng'); R = $true }
 )
 
 foreach ($c in $cases) {
@@ -180,7 +181,10 @@ foreach ($c in $cases) {
     Write-Host "=== $($c.S) $($c.A -join ' ')"
     # Some traffic on the PostgreSQL port while the samplers run.
     $load = $null
-    if ($Psql -and $c.S -in @('pt-wintcpdump.ps1', 'pt-winstalk.ps1')) {
+    if ($c.S -eq 'pt-wintcpdump.ps1') {
+        $web = 'Start-Sleep 4; 1..6 | ForEach-Object { try { $null = Invoke-WebRequest https://github.com -UseBasicParsing -TimeoutSec 5 } catch { }; Start-Sleep 1 }'
+        $load = Start-Process -FilePath $Shell -ArgumentList "-NoProfile -Command `"$web`"" -NoNewWindow -PassThru
+    } elseif ($Psql -and $c.S -eq 'pt-winstalk.ps1') {
         $load = Start-Process -FilePath $Psql -ArgumentList "-X -w -h localhost -p $PgPort -U postgres -d postgres -c `"select pg_sleep(1), count(*) from pg_class`" -c `"select pg_sleep(5)`"" -NoNewWindow -PassThru
     }
     $r = Invoke-Tool $c.S $c.A $c.T $c.S.Replace('.ps1', '')
@@ -220,6 +224,14 @@ if (Test-Path $tsv) {
     $t = [IO.File]::ReadAllText($tsv)
     Add-Result 'pt-pg-collect.ps1' 'pg_gather COPY headers' ($t -match '(?m)^COPY pg_srvr' -and $t -match '(?m)^COPY pg_get_activity') 'needed by the pg_gather import'
     Add-Result 'pt-pg-collect.ps1' 'pg_gather end marker' ($t -match 'pg_gather_end') ''
+}
+
+# pt-wintcpdump: the capture has packets, not only the pcapng header.
+$tl = Join-Path $Dest 'pt-wintcpdump\pt-wintcpdump.log'
+if (Test-Path $tl) {
+    $m = [regex]::Match([IO.File]::ReadAllText($tl), 'Packets total:\s*(\d+)')
+    $n = if ($m.Success) { [int]$m.Groups[1].Value } else { 0 }
+    Add-Result 'pt-wintcpdump.ps1' 'packets captured' ($n -gt 0) "$n packets on port 443"
 }
 
 # pt-pg-summary: the SQL sections ran, so the connection worked.

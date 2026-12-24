@@ -23,6 +23,10 @@
     headers and the start of the PostgreSQL protocol message, not whole query
     results. Use -PacketSize 0 for full packets.
 
+    pktmon does not see loopback traffic: a client on the same host that
+    connects through localhost or 127.0.0.1 is not captured. When the capture
+    has no packets, the tool says so.
+
     Requires Administrator.
 
 .PARAMETER Dest
@@ -185,14 +189,20 @@ finally {
         }
     }
     if ($started -and $mode -eq 'pktmon' -and (Test-Path -LiteralPath $etl)) {
-        $null = Run 'pktmon.exe' @('etl2pcap', $etl, '--out', $pcap)
+        $conv = (Run 'pktmon.exe' @('etl2pcap', $etl, '--out', $pcap)) -join "`n"
+        if ($conv -match 'Packets total:\s*(\d+)') { $script:Packets = [int]$Matches[1] }
         $null = Run 'pktmon.exe' @('counters')
     }
     [IO.File]::WriteAllText((Join-Path $Dest 'pt-wintcpdump.log'), (([string[]]$script:Log) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 }
 
-if (Test-Path -LiteralPath $pcap) {
-    "pt-wintcpdump.ps1 wrote $pcap (read it with: tcpdump -nn -r capture.pcapng, or Wireshark)"
+if ((Test-Path -LiteralPath $pcap) -and $script:Packets -eq 0) {
+    $msg = "pt-wintcpdump.ps1 captured no packets on port(s) $($Ports -join ',') in $Duration s. pktmon does not see loopback traffic: clients on this host that connect to localhost or 127.0.0.1 are not captured."
+    [IO.File]::AppendAllText((Join-Path $Dest 'pt-wintcpdump.log'), "# NOTE: $msg`n", (New-Object Text.UTF8Encoding $false))
+    $msg
+} elseif (Test-Path -LiteralPath $pcap) {
+    $n = if ($null -ne $script:Packets) { "$($script:Packets) packets, " } else { '' }
+    "pt-wintcpdump.ps1 wrote $pcap ($n" + 'read it with: tcpdump -nn -r capture.pcapng, or Wireshark)'
 } elseif (Test-Path -LiteralPath $etl) {
     "pt-wintcpdump.ps1 wrote $etl. It is an ETL trace: convert it on Windows with etl2pcapng, or open it with Microsoft Network Monitor."
 } else {

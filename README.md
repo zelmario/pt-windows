@@ -1,23 +1,25 @@
 # Windows data collection for Percona Support
 
+[![windows](https://github.com/zelmario/pt-windows/actions/workflows/windows.yml/badge.svg)](https://github.com/zelmario/pt-windows/actions/workflows/windows.yml)
+
 When a customer runs MySQL, PostgreSQL or MongoDB on Windows, the first questions are the usual ones: how much memory, what disks, is the write cache on, what is the power plan, is antivirus scanning the data directory, and what did the host do during the slow minute. On Linux, Support gets all of that from `pt-summary`, `vmstat`, `iostat`, `mpstat`, `pidstat` and `top`. On Windows, none of those exist, and the customer collects screenshots of Task Manager.
 
 This repository ports that data collection to Windows. Each tool writes the same format as its Linux counterpart, so you read the output the way you read a Linux case.
 
 | Tool | Linux equivalent | Status |
 |---|---|---|
-| [`pt-summary.ps1`](#pt-summaryps1) | [pt-summary](https://docs.percona.com/percona-toolkit/pt-summary.html) | Tested on Windows 11 as a standard user |
-| [`pt-winstat.ps1`](#pt-winstatps1) | `vmstat`, `mpstat -P ALL`, `iostat -dx`, `pidstat`, `pidstat -d`, `top -b` | Not tested on Windows yet |
-| [`pt-winevents.ps1`](#other-tools) | `dmesg`, `journalctl` | Not tested on Windows yet |
-| [`pt-winconfig.ps1`](#other-tools) | `sysctl -a`, `df`, `mount`, `lsblk`, `swapon` | Not tested on Windows yet |
-| [`pt-pg-summary.ps1`](#other-tools) | [pt-pg-summary](https://docs.percona.com/percona-toolkit/pt-pg-summary.html) | SQL part tested against PostgreSQL 16 and 17; Windows part not tested yet |
-| [`pt-winnet.ps1`](#other-tools) | `netstat`, `ss` | Not tested on Windows yet |
-| [`pt-winlsof.ps1`](#other-tools) | `lsof` | Not tested on Windows yet |
-| [`pt-wintcpdump.ps1`](#other-tools) | `tcpdump` | Not tested on Windows yet |
-| [`pt-winperf.ps1`](#other-tools) | `perf record`, `strace` | Not tested on Windows yet |
-| [`pt-wincrash.ps1`](#other-tools) | core dumps, `gdb`, pt-pmp | Not tested on Windows yet |
-| [`pt-winstalk.ps1`](#other-tools) | [pt-stalk](https://docs.percona.com/percona-toolkit/pt-stalk.html) | Not tested on Windows yet |
-| [`pt-pg-collect.ps1`](#the-full-postgresql-recipe) | The PostgreSQL data collection recipe, including pg_gather | Not tested on Windows yet |
+| [`pt-summary.ps1`](#pt-summaryps1) | [pt-summary](https://docs.percona.com/percona-toolkit/pt-summary.html) | Windows 11 as a standard user; [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-winstat.ps1`](#pt-winstatps1) | `vmstat`, `mpstat -P ALL`, `iostat -dx`, `pidstat`, `pidstat -d`, `top -b` | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-winevents.ps1`](#other-tools) | `dmesg`, `journalctl` | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-winconfig.ps1`](#other-tools) | `sysctl -a`, `df`, `mount`, `lsblk`, `swapon` | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-pg-summary.ps1`](#other-tools) | [pt-pg-summary](https://docs.percona.com/percona-toolkit/pt-pg-summary.html) | [CI](#tests): Windows Server 2022 (PostgreSQL 14) and 2025 (PostgreSQL 17) |
+| [`pt-winnet.ps1`](#other-tools) | `netstat`, `ss` | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-winlsof.ps1`](#other-tools) | `lsof` | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-wintcpdump.ps1`](#other-tools) | `tcpdump` | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-winperf.ps1`](#other-tools) | `perf record`, `strace` | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-wincrash.ps1`](#other-tools) | core dumps, `gdb`, pt-pmp | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-winstalk.ps1`](#other-tools) | [pt-stalk](https://docs.percona.com/percona-toolkit/pt-stalk.html) | [CI](#tests): Windows Server 2022 and 2025 |
+| [`pt-pg-collect.ps1`](#the-full-postgresql-recipe) | The PostgreSQL data collection recipe, including pg_gather | [CI](#tests): Windows Server 2022 and 2025 |
 
 Every tool is a single PowerShell script with the same rules as `pt-summary.ps1`: it runs on Windows PowerShell 5.1 with no modules to install, writes UTF-8 text that you can read on Linux, uses names that are the same in every Windows language, and is read-only unless a switch says otherwise. Copy the `.ps1` file to the server and run it.
 
@@ -231,10 +233,10 @@ Like pt-summary, the reports include the hostname, serial number, process names 
 
 ## Limitations
 
-- `pt-summary.ps1` testing so far covers Windows 11 Pro 26H2, as a standard user. The Administrator-only paths (write cache, Defender exclusions, `Get-MMAgent`, `secedit`) and Windows Server are not tested yet.
+- `pt-summary.ps1` runs on Windows 11 Pro 26H2 as a standard user, and as Administrator on Windows Server 2022 and 2025 in CI.
 - Windows reports `CurrentClockSpeed` from SMBIOS, which is often the base clock, not the current frequency.
 - `UsedRSS` is the sum of working sets, so shared pages are counted more than once, as on Linux.
-- The tools other than `pt-summary.ps1` have not run on Windows yet. Expect fixes after the first test runs.
+- The CI runs on clean GitHub runners with one PostgreSQL instance and little load. Busy servers, several instances, pgbouncer, and non-English Windows still need testing on real hosts.
 - On hosts with more than 64 logical CPUs, `mpstat` labels CPUs as `group,cpu` (for example `1,3`), as Windows does.
 
 ## Feedback
