@@ -129,9 +129,9 @@ $script:Log.Add("# duration $Duration s, ports $(if ($Ports) { $Ports -join ',' 
 $pktmon = Get-Command pktmon.exe -ErrorAction SilentlyContinue
 $mode = 'none'
 if ($pktmon) {
-    $help = (Run 'pktmon.exe' @('start', 'help')) -join "`n"
+    $pktHelp = (Run 'pktmon.exe' @('start', 'help')) -join "`n"
     # The 1809 pktmon has another syntax and no pcapng export: use netsh there.
-    $mode = if ($help -match '--capture') { 'pktmon' } else { 'netsh' }
+    $mode = if ($pktHelp -match '--capture') { 'pktmon' } else { 'netsh' }
 } else {
     $mode = 'netsh'
 }
@@ -188,7 +188,7 @@ finally {
         $null = Run 'pktmon.exe' @('etl2pcap', $etl, '--out', $pcap)
         $null = Run 'pktmon.exe' @('counters')
     }
-    [IO.File]::WriteAllLines((Join-Path $Dest 'pt-wintcpdump.log'), [string[]]$script:Log, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText((Join-Path $Dest 'pt-wintcpdump.log'), (([string[]]$script:Log) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 }
 
 if (Test-Path -LiteralPath $pcap) {

@@ -165,6 +165,8 @@ function Run-Tool([string]$script, [string[]]$argv, [switch]$NoWait) {
     $all = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Quote-Arg $path)) + @($argv | ForEach-Object { if ($_ -match '\s') { Quote-Arg $_ } else { $_ } })
     $p = Start-Process -FilePath $script:Shell -ArgumentList ($all -join ' ') -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $Out "$name.stdout") -RedirectStandardError (Join-Path $Out "$name.stderr")
+    # Windows PowerShell 5.1 reports no ExitCode unless the handle is opened while the process runs.
+    $null = $p.Handle
     if ($NoWait) { return $p }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $p.WaitForExit()

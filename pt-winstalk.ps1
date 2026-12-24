@@ -252,8 +252,11 @@ function Start-Tool([string]$script, [string[]]$argv, [string]$dir) {
     if (-not (Test-Path -LiteralPath $path)) { Log "  $script not found next to pt-winstalk.ps1, skipped"; return $null }
     $all = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Quote-Arg $path)) + @($argv | ForEach-Object { if ($_ -match '\s') { Quote-Arg $_ } else { $_ } })
     $name = [IO.Path]::GetFileNameWithoutExtension($script)
-    Start-Process -FilePath $script:Shell -ArgumentList ($all -join ' ') -PassThru -WindowStyle Hidden `
+    $p = Start-Process -FilePath $script:Shell -ArgumentList ($all -join ' ') -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $dir "$name.stdout") -RedirectStandardError (Join-Path $dir "$name.stderr")
+    # Windows PowerShell 5.1 reports no ExitCode unless the handle is opened while the process runs.
+    $null = $p.Handle
+    $p
 }
 
 function Test-DiskSpace {
@@ -297,6 +300,7 @@ function Invoke-Collection([string]$reason) {
                 $tmp = Join-Path $dir "$($q.F).tmp"
                 $r = Invoke-PsqlTo $q.Q $tmp
                 $body = if (Test-Path -LiteralPath $tmp) { [IO.File]::ReadAllText($tmp, [Text.Encoding]::UTF8) } else { ($r.Out -join "`n") + "`n" }
+                $body = $body -replace "`r`n", "`n"
                 Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue
                 [IO.File]::AppendAllText((Join-Path $dir $q.F), (Fmt "TS {0:yyyy-MM-dd HH:mm:ss}`n{1}`n" (Get-Date) $body), (New-Object Text.UTF8Encoding $false))
             }

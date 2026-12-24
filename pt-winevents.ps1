@@ -175,7 +175,7 @@ function Convert-Event($e) {
         $raw = @($props | Where-Object { $_ }) -join ' | '
         $msg = "(message file not registered) $raw"
     }
-    $flat = (@($msg -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' | ')
+    $flat = (@($msg -split '[\r\n]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join ' | ')
     $lvl = [int]$e.Level
     $name = $script:LevelName[$lvl]
     if (-not $name) { $name = "l$lvl" }

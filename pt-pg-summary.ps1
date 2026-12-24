@@ -499,13 +499,13 @@ function Report-Instance($inst, [int]$n) {
 
     # Logs
     Section 'Server logs'
-    $dest = if ($conf['log_destination']) { $conf['log_destination'] } else { 'stderr' }
+    $logDest = if ($conf['log_destination']) { $conf['log_destination'] } else { 'stderr' }
     $collector = if ($conf['logging_collector']) { $conf['logging_collector'] } else { 'off' }
     $logDir = if ($conf['log_directory']) { $conf['log_directory'] } elseif ($pgver -and [int]($pgver -replace '\..*$', '') -lt 10) { 'pg_log' } else { 'log' }
     if (-not [IO.Path]::IsPathRooted($logDir)) { $logDir = Join-Path $data $logDir }
-    Say "  log_destination = $dest, logging_collector = $collector, log_directory = $logDir"
-    if ($dest -match 'eventlog') { Say '  Messages also go to the Windows Event Log: run pt-winevents.ps1 to export them.' }
-    if ($collector -notmatch '^(on|true|yes|1)$' -and $dest -notmatch 'eventlog') {
+    Say "  log_destination = $logDest, logging_collector = $collector, log_directory = $logDir"
+    if ($logDest -match 'eventlog') { Say '  Messages also go to the Windows Event Log: run pt-winevents.ps1 to export them.' }
+    if ($collector -notmatch '^(on|true|yes|1)$' -and $logDest -notmatch 'eventlog') {
         Say '  logging_collector is off: stderr goes wherever the service sends it, often nowhere. Server messages may be lost.'
     }
     if ($LogFiles -gt 0 -and (Test-Path -LiteralPath $logDir)) {

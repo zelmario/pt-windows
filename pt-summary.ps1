@@ -1155,17 +1155,17 @@ if ($ReadSamples) {
     $data = Invoke-Collect
     if ($SaveSamples) {
         New-Item -ItemType Directory -Path $SaveSamples -Force | Out-Null
-        $json = $data | ConvertTo-Json -Depth 8
+        $json = ($data | ConvertTo-Json -Depth 8) -replace "`r`n", "`n"
         [IO.File]::WriteAllText((Join-Path (Resolve-Path $SaveSamples) $SamplesFile), $json, (New-Object Text.UTF8Encoding $false))
     }
 }
 
 Invoke-Report $data
-$report = $script:Out -join [Environment]::NewLine
+$report = $script:Out -join "`n"
 if ($OutFile) {
     $OutFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
     $dir = Split-Path -Parent $OutFile
     if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    [IO.File]::WriteAllText($OutFile, $report + [Environment]::NewLine, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($OutFile, ($report -replace "`r", '') + "`n", (New-Object Text.UTF8Encoding $false))
 }
 $report

@@ -77,6 +77,8 @@ function Invoke-Tool([string]$script, [string[]]$argv, [int]$timeoutSec, [string
     $err = Join-Path $Dest "$logName.stderr.txt"
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process -FilePath $Shell -ArgumentList ($all -join ' ') -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    # Windows PowerShell 5.1 reports no ExitCode unless the handle is opened while the process runs.
+    $null = $p.Handle
     $done = $p.WaitForExit($timeoutSec * 1000)
     if (-not $done) { try { $p.Kill() } catch { } }
     [pscustomobject]@{
@@ -199,8 +201,13 @@ foreach ($c in $cases) {
 # Encoding and line endings of every text file the tools wrote. Binary and
 # third-party formats are excluded: etl, pcapng, zip, evtx, dumps, and the
 # stdout/stderr captures of this script.
-$binary = '\.(etl|pcapng|zip|evtx|dmp|wer|stdout\.txt|stderr\.txt)$'
-foreach ($f in @(Get-ChildItem -Path $Dest -Recurse -File | Where-Object { $_.Name -notmatch $binary -and $_.Length -gt 0 })) {
+#
+# Copies of the customer's own files keep their bytes: PostgreSQL logs and
+# configuration files, pgbouncer.ini, and the stdout/stderr captures of child
+# processes. wpr writes symbol files into <trace>.etl.NGENPDB.
+$binary = '\.(etl|pcapng|zip|evtx|dmp|wer|pdb|stdout|stderr|stdout\.txt|stderr\.txt|conf|ini)$'
+$copies = '\.NGENPDB\\|\\log\\|\\pg_log\\|\\pgbouncer\\'
+foreach ($f in @(Get-ChildItem -Path $Dest -Recurse -File | Where-Object { $_.Name -notmatch $binary -and $_.FullName -notmatch $copies -and $_.Length -gt 0 })) {
     $tool = ($f.FullName.Substring($Dest.Length).TrimStart('\') -split '\\')[0]
     # gather.sql is downloaded as is; pt-summary.ps1's samples are its own format.
     if ($f.Name -eq 'gather.sql') { continue }
@@ -248,7 +255,7 @@ $md.Add('|---|---|---|---|')
 foreach ($r in ($Results | Sort-Object @{ e = { @{ FAIL = 0; WARN = 1; PASS = 2 }[$_.Status] } }, Tool)) {
     $md.Add("| $($r.Status) | $($r.Tool) | $($r.Check) | $(($r.Detail -replace '\|', '/') -replace '\r?\n', ' ') |")
 }
-[IO.File]::WriteAllLines((Join-Path $Dest 'ci-results.md'), [string[]]$md, (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText((Join-Path $Dest 'ci-results.md'), (([string[]]$md) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 if ($env:GITHUB_STEP_SUMMARY) { [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, ($md -join "`n") + "`n", (New-Object Text.UTF8Encoding $false)) }
 
 Write-Host ''

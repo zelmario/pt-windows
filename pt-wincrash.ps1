@@ -149,8 +149,9 @@ function Human($bytes) {
     if ($i -eq 0) { Fmt '{0:0}B' $b } else { Fmt '{0:0.0}{1}' $b $u[$i] }
 }
 
-$S = New-Object System.Collections.Generic.List[string]
-function Say([string]$s) { $S.Add($s) }
+# Not named $S: variable names are case-insensitive, and that would be Say's $s.
+$script:Report = New-Object System.Collections.Generic.List[string]
+function Say([string]$line) { $script:Report.Add($line) }
 function Section([string]$n) { Say ''; Say "##### $n #####" }
 
 $WerKey = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting'
@@ -366,7 +367,7 @@ if ($targets.Count -gt 0) {
             if ($cdb) {
                 $stk = [IO.Path]::ChangeExtension($file, '.stacks.txt')
                 $out = @(& $cdb.Source -z $file -c '~*kn 50; q' 2>&1 | ForEach-Object { "$_" })
-                [IO.File]::WriteAllLines($stk, [string[]]$out, (New-Object Text.UTF8Encoding $false))
+                [IO.File]::WriteAllText($stk, (([string[]]$out) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
                 Say "    stacks: $stk"
             }
         } catch { Say "  $($p.ProcessName) ($($p.Id)): ERROR $($_.Exception.Message)"; Warn "dump $($p.Id): $($_.Exception.Message)" }
@@ -378,5 +379,5 @@ if ($script:Warnings.Count -gt 0) {
     Section 'Collection warnings'
     foreach ($w in $script:Warnings) { Say "  $w" }
 }
-[IO.File]::WriteAllLines((Join-Path $Dest 'crash-summary.txt'), [string[]]$S, (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText((Join-Path $Dest 'crash-summary.txt'), (([string[]]$script:Report) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 "pt-wincrash.ps1 wrote crash-summary.txt to $Dest"

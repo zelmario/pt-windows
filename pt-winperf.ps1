@@ -104,7 +104,7 @@ $script:Log.Add((Fmt '# pt-winperf.ps1 {0} on {1}, {2:yyyy-MM-dd HH:mm:ss zzz}, 
 # A recording that is already running belongs to someone else: do not touch it.
 $status = (Run 'wpr.exe' @('-status')) -join "`n"
 if ($status -match '(?i)WPR is recording|recording is in progress') {
-    [IO.File]::WriteAllLines((Join-Path $Dest 'pt-winperf.log'), [string[]]$script:Log, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText((Join-Path $Dest 'pt-winperf.log'), (([string[]]$script:Log) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
     Write-Error 'A WPR recording is already running on this host. Stop it first (wpr -cancel or wpr -stop), then rerun.'
     exit 1
 }
@@ -137,7 +137,7 @@ finally {
         $null = Run 'wpr.exe' @('-stop', $etl, "pt-winperf $Mode $Duration s")
         if ($LASTEXITCODE -ne 0) { $null = Run 'wpr.exe' @('-cancel') }
     }
-    [IO.File]::WriteAllLines((Join-Path $Dest 'pt-winperf.log'), [string[]]$script:Log, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText((Join-Path $Dest 'pt-winperf.log'), (([string[]]$script:Log) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 }
 
 if (Test-Path -LiteralPath $etl) {

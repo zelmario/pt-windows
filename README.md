@@ -23,6 +23,22 @@ Every tool is a single PowerShell script with the same rules as `pt-summary.ps1`
 
 Planned tools are listed in [ROADMAP.md](ROADMAP.md).
 
+# Quick start: collect everything
+
+Open **PowerShell as Administrator** on the database server and paste this. It downloads the tools to `%TEMP%\pt-windows`, runs all of them, and leaves one zip file in `C:\temp\for_percona`:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 'Tls12'
+$pt = Join-Path $env:TEMP 'pt-windows'
+Invoke-WebRequest 'https://github.com/zelmario/pt-windows/archive/refs/heads/main.zip' -OutFile "$pt.zip" -UseBasicParsing
+Expand-Archive "$pt.zip" $pt -Force
+& "$pt\pt-windows-main\pt-collect.bat" --out C:\temp\for_percona --ask-password
+```
+
+Send `C:\temp\for_percona\pt-collected-<host>-<timestamp>.zip` to Percona Support. Add `--port 5433` or `--databases appdb,sales` when they differ from the defaults (5432, `postgres`).
+
+Without internet access on the server, download the [zip of the repository](https://github.com/zelmario/pt-windows/archive/refs/heads/main.zip) on another machine, copy it to the server, extract it, and double-click `pt-collect.bat` (or right-click it and choose **Run as administrator**).
+
 # pt-summary.ps1
 
 `pt-summary.ps1` is a port of [pt-summary](https://docs.percona.com/percona-toolkit/pt-summary.html) from Percona Toolkit to Windows. It prints the same sections in the same layout.

@@ -596,7 +596,7 @@ finally {
         (Fmt 'started {0:yyyy-MM-dd HH:mm:ss zzz}, finished {1:yyyy-MM-dd HH:mm:ss zzz}' $script:Start (Get-Date))
         "interval $Interval, count $Count, top delay $TopDelay, tools $($Tools -join ',')"
     )
-    [IO.File]::WriteAllLines($log, [string[]]($hdr + @($script:Warnings)), (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($log, (([string[]]($hdr + @($script:Warnings))) -join "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 }
 
 "pt-winstat.ps1 wrote $($Tools -join ', ') to $Dest"
