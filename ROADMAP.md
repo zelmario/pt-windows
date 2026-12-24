@@ -8,20 +8,20 @@ Built-in Windows components come first, because many customers cannot install so
 
 | Linux | Windows | Approach | Status |
 |---|---|---|---|
-| pt-summary | `pt-summary.ps1` | CIM and raw counters | Done, tested on Windows 11 |
-| vmstat, mpstat, iostat, pidstat, top | `pt-winstat.ps1` | Raw performance counters | Written |
-| dmesg, journalctl | `pt-winevents.ps1` | Event Log as text, summary by provider and event ID | Written |
-| sysctl -a, df, mount, lsblk, swapon | `pt-winconfig.ps1` | Registry, CIM, powercfg, bcdedit, netsh, w32tm | Written |
-| pt-pg-summary | `pt-pg-summary.ps1` | Services, PGDATA, psql, Windows checks | Written |
-| netstat, ss | `pt-winnet.ps1` | `netstat.exe`, `Get-NetTCPConnection`, TCP counters | Written |
-| lsof | `pt-winlsof.ps1` | Restart Manager API (who holds a file open), sockets per process | Written |
-| tcpdump | `pt-wintcpdump.ps1` | `pktmon` (Windows 10 1809+, Server 2019+), exported to pcapng for tcpdump or Wireshark | Written |
-| perf | `pt-winperf.ps1` | `wpr.exe` CPU sampling to `.etl`, analyzed with WPA on Windows | Written |
-| strace | `pt-winperf.ps1` | No syscall tracer on Windows. ETW file I/O and registry profiles in `wpr`, or Process Monitor when installed | Written |
-| gdb, core dumps, pt-pmp | `pt-wincrash.ps1` | WER LocalDumps for `postgres.exe` (check, and configure only with an explicit switch), WER reports, `procdump` when installed | Written |
-| pt-stalk | `pt-winstalk.ps1` | Trigger loop that runs the tools above | Written |
-| pg_gather | `psql.exe` with stdout redirected by `Start-Process` | Unchanged SQL script, see item 7 | Written in `pt-pg-collect.ps1`, import tested |
-| The full PostgreSQL recipe | `pt-pg-collect.ps1` | Runs everything and packs a zip | Written |
+| pt-summary | `pt-summary.ps1` | CIM and raw counters | Tested on Windows 11, and in CI on Windows Server 2022 and 2025 |
+| vmstat, mpstat, iostat, pidstat, top | `pt-winstat.ps1` | Raw performance counters | Tested in CI on Windows Server 2022 and 2025 |
+| dmesg, journalctl | `pt-winevents.ps1` | Event Log as text, summary by provider and event ID | Tested in CI on Windows Server 2022 and 2025 |
+| sysctl -a, df, mount, lsblk, swapon | `pt-winconfig.ps1` | Registry, CIM, powercfg, bcdedit, netsh, w32tm | Tested in CI on Windows Server 2022 and 2025 |
+| pt-pg-summary | `pt-pg-summary.ps1` | Services, PGDATA, psql, Windows checks | Tested in CI on Windows Server 2022 and 2025 |
+| netstat, ss | `pt-winnet.ps1` | `netstat.exe`, `Get-NetTCPConnection`, TCP counters | Tested in CI on Windows Server 2022 and 2025 |
+| lsof | `pt-winlsof.ps1` | Restart Manager API (who holds a file open), sockets per process | Tested in CI on Windows Server 2022 and 2025 |
+| tcpdump | `pt-wintcpdump.ps1` | `pktmon` (Windows 10 1809+, Server 2019+), exported to pcapng for tcpdump or Wireshark | Tested in CI on Windows Server 2022 and 2025 |
+| perf | `pt-winperf.ps1` | `wpr.exe` CPU sampling to `.etl`, analyzed with WPA on Windows | Tested in CI on Windows Server 2022 and 2025 |
+| strace | `pt-winperf.ps1` | No syscall tracer on Windows. ETW file I/O and registry profiles in `wpr`, or Process Monitor when installed | Tested in CI on Windows Server 2022 and 2025 |
+| gdb, core dumps, pt-pmp | `pt-wincrash.ps1` | WER LocalDumps for `postgres.exe` (check, and configure only with an explicit switch), WER reports, `procdump` when installed | Tested in CI on Windows Server 2022 and 2025 |
+| pt-stalk | `pt-winstalk.ps1` | Trigger loop that runs the tools above | Tested in CI on Windows Server 2022 and 2025 |
+| pg_gather | `psql.exe` with stdout redirected by `Start-Process` | Unchanged SQL script, see item 7 | In `pt-pg-collect.ps1`, import tested, and in CI on Windows Server 2022 and 2025 |
+| The full PostgreSQL recipe | `pt-pg-collect.ps1` | Runs everything and packs a zip | Tested in CI on Windows Server 2022 and 2025 |
 
 ## What PostgreSQL cases ask for
 
@@ -42,10 +42,10 @@ The few PostgreSQL on Windows cases in the history show the gaps. Customers sent
 
 ## Items
 
-1. **Validate `pt-summary.ps1` as Administrator and on Windows Server.** Done on Windows 11 as a standard user only.
-2. **`pt-winstat.ps1`: vmstat, mpstat, iostat, pidstat, pidstat -d and top.** Written, not tested on Windows yet.
-3. **`pt-winevents.ps1`: Event Log export as text, replacing dmesg and journalctl.** Written, not tested on Windows yet. System and Application for the last N days, as text or CSV, never only `.evtx`. Highlight the PostgreSQL source, disk, NTFS and storport, Service Control Manager 7031 and 7034, Application Error and WER 1000 and 1001, Kernel-Power, and Resource-Exhaustion-Detector 2004 (the closest thing to the OOM killer).
-4. **`pt-winconfig.ps1`: system configuration dump, replacing `sysctl -a`, df, mount and lsblk.** Written, not tested on Windows yet. Registry keys for Tcpip, Memory Management and PriorityControl, plus `bcdedit`, `powercfg /q` and page file settings.
+1. **Validate `pt-summary.ps1` as Administrator and on Windows Server.** Done: Windows 11 as a standard user, and Administrator on Windows Server 2022 and 2025 in CI.
+2. **`pt-winstat.ps1`: vmstat, mpstat, iostat, pidstat, pidstat -d and top.** Tested in CI on Windows Server 2022 and 2025.
+3. **`pt-winevents.ps1`: Event Log export as text, replacing dmesg and journalctl.** Tested in CI on Windows Server 2022 and 2025. System and Application for the last N days, as text or CSV, never only `.evtx`. Highlight the PostgreSQL source, disk, NTFS and storport, Service Control Manager 7031 and 7034, Application Error and WER 1000 and 1001, Kernel-Power, and Resource-Exhaustion-Detector 2004 (the closest thing to the OOM killer).
+4. **`pt-winconfig.ps1`: system configuration dump, replacing `sysctl -a`, df, mount and lsblk.** Tested in CI on Windows Server 2022 and 2025. Registry keys for Tcpip, Memory Management and PriorityControl, plus `bcdedit`, `powercfg /q` and page file settings.
 5. **Crash data, replacing core dumps and gdb.** List WER reports for `postgres.exe`, check the `LocalDumps` configuration, and find orphaned `postgres.exe` processes. Open question: dump analysis needs WinDbg and the PDB symbols of the build the customer runs.
 6. **`pt-pg-summary.ps1`: PostgreSQL instances on Windows.**
    - Detect instances from services (`pg_ctl.exe runservice -D ...`), not from hard-coded names, so it works with the EDB installer today and Percona builds later. Report version, service account and PGDATA.
@@ -63,5 +63,5 @@ Patroni, etcd, pgBackRest and Barman have no native Windows support, and repmgr 
 
 ## Outside the code
 
-- **Test lab.** anydbver runs Linux containers, so testing needs a Windows Server VM with PostgreSQL.
+- **Test lab.** anydbver runs Linux containers, so the CI uses GitHub's Windows Server runners. Busy servers, several instances, pgbouncer and non-English Windows still need real hosts.
 - **Distribution layout.** Paths and service names differ between the EDB installer and future Percona builds. Detection must rely on services and binaries, not names.
