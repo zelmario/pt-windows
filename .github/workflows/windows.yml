@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs every pt-windows tool on GitHub's Windows runners, against the
+# PostgreSQL service that the runner image ships, and checks the output.
+# The collected files are uploaded as an artifact, so you can read exactly
+# what a customer would send.
+
+name: windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: PSScriptAnalyzer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Analyze scripts
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          $all = Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+          $all | Sort-Object ScriptName, Line | Format-Table -AutoSize Severity, ScriptName, Line, RuleName, Message | Out-String -Width 300 | Write-Host
+          $errors = @($all | Where-Object Severity -eq 'Error')
+          if ($errors.Count -gt 0) { Write-Error "$($errors.Count) PSScriptAnalyzer errors"; exit 1 }
+
+  test:
+    name: ${{ matrix.os }} / ${{ matrix.shell }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        shell: [powershell, pwsh]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runner image installs PostgreSQL as a disabled service, with
+      # PGBIN, PGDATA, PGUSER and PGPASSWORD set in the environment.
+      - name: Start PostgreSQL
+        shell: powershell
+        run: |
+          $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          if (-not $svc) { throw 'No PostgreSQL service on this runner image' }
+          Set-Service -Name $svc.Name -StartupType Manual
+          Start-Service -Name $svc.Name
+          & "$env:PGBIN\pg_isready.exe" -h localhost -p 5432 -t 60
+          & "$env:PGBIN\psql.exe" -X -w -h localhost -U postgres -d postgres -c 'select version()'
+          if ($LASTEXITCODE -ne 0) { throw 'cannot connect to PostgreSQL' }
+          # A table with rows, so pg_gather and pt-pg-summary have something to report.
+          & "$env:PGBIN\psql.exe" -X -w -h localhost -U postgres -d postgres -c 'create table ci_t as select g as id, md5(g::text) as v from generate_series(1, 100000) g; create index on ci_t (id); analyze ci_t;'
+
+      - name: Run the tools
+        shell: ${{ matrix.shell }}
+        run: ./tests/Invoke-CITest.ps1 -Dest "$env:RUNNER_TEMP\ci-out"
+
+      # What a customer runs: the batch launcher with Linux-style options.
+      - name: Run pt-collect.bat
+        if: matrix.shell == 'powershell'
+        shell: cmd
+        run: |
+          call pt-collect.bat --out "%RUNNER_TEMP%\ci-out\for_percona" --seconds 10 --days 1 --databases postgres
+          if errorlevel 1 exit /b 1
+          dir /b "%RUNNER_TEMP%\ci-out\for_percona\pt-collected-*.zip" || exit /b 1
+
+      - name: Upload the collected data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pt-windows-${{ matrix.os }}-${{ matrix.shell }}
+          path: ${{ runner.temp }}/ci-out
+          retention-days: 14

@@ -21,6 +21,10 @@
       pt-wincrash.ps1    crash reports and dump settings (read-only)
       pg_gather          gather.sql through psql.exe, one out-<db>.tsv per database
 
+    With -CollectPerf and -CollectTcpdump, pt-winperf.ps1 and pt-wintcpdump.ps1
+    run next to pt-winstat.ps1, for the same -Count seconds. They are off by
+    default because they need Administrator and add large files.
+
     Everything goes to <Dest>\<hostname>, and then into
     <Dest>\pt-collected-<hostname>-<timestamp>.zip.
 
@@ -31,7 +35,7 @@
     Run it as Administrator for the complete data set.
 
 .PARAMETER Dest
-    Base directory. Default C:\pt\collected.
+    Base directory. Default C:\pt\collected. -Out is an alias.
 
 .PARAMETER Count
     Seconds of vmstat/iostat/top style samples. Default 60.
@@ -69,6 +73,14 @@
 .PARAMETER NoZip
     Leave the files in the directory, without creating the zip.
 
+.PARAMETER CollectPerf
+    Also record a CPU trace with pt-winperf.ps1 while the samplers run
+    (Administrator, wpr.exe). Adds a large .etl file.
+
+.PARAMETER CollectTcpdump
+    Also capture packets on -PgPort with pt-wintcpdump.ps1 while the samplers
+    run (Administrator, pktmon). Keeps 128 bytes per packet.
+
 .PARAMETER Version
     Print the tool's version and exit.
 
@@ -83,7 +95,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Dest = 'C:\pt\collected',
+    [Alias('Out')][string]$Dest = 'C:\pt\collected',
     [ValidateRange(5, 3600)][int]$Count = 60,
     [ValidateRange(1, 3650)][int]$Days = 7,
     [string]$PgHost = 'localhost',
@@ -95,6 +107,8 @@ param(
     [string]$GatherSql,
     [switch]$NoPg,
     [switch]$NoZip,
+    [switch]$CollectPerf,
+    [switch]$CollectTcpdump,
     [switch]$Version,
     [switch]$Help
 )
@@ -214,6 +228,15 @@ try {
     # 1. Samplers in the background, as the Linux recipe runs vmstat & etc.
     Log "Starting pt-winstat.ps1 for $Count seconds in the background"
     $stat = Run-Tool 'pt-winstat.ps1' @('-Dest', $Out, '-Interval', '1', '-Count', [string]$Count) -NoWait
+    $extra = @()
+    if ($CollectPerf) {
+        Log "Starting pt-winperf.ps1 (CPU trace) for $Count seconds in the background"
+        $extra += Run-Tool 'pt-winperf.ps1' @('-Dest', (Join-Path $Out 'perf'), '-Mode', 'cpu', '-Duration', [string]$Count) -NoWait
+    }
+    if ($CollectTcpdump) {
+        Log "Starting pt-wintcpdump.ps1 on port $PgPort for $Count seconds in the background"
+        $extra += Run-Tool 'pt-wintcpdump.ps1' @('-Dest', (Join-Path $Out 'tcpdump'), '-Duration', [string]$Count, '-Port', [string]$PgPort) -NoWait
+    }
 
     # 2. Host configuration and history.
     Log 'Running pt-summary.ps1'
@@ -285,6 +308,11 @@ try {
         Log 'Waiting for pt-winstat.ps1 to finish'
         $null = $stat.WaitForExit(([int]$Count + 120) * 1000)
         Log "  pt-winstat.ps1 exit code $(if ($stat.HasExited) { $stat.ExitCode } else { 'still running' })"
+    }
+    foreach ($p in ($extra | Where-Object { $_ })) {
+        # wpr needs time after the recording to merge the trace.
+        $null = $p.WaitForExit(([int]$Count + 600) * 1000)
+        Log "  background tool $($p.Id) exit code $(if ($p.HasExited) { $p.ExitCode } else { 'still running' })"
     }
 }
 finally {

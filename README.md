@@ -166,13 +166,19 @@ Rates come from each counter's own timestamps, so a sample that starts late does
 
 # The full PostgreSQL recipe
 
-Support usually asks for the same set on every PostgreSQL case. On Windows, one command collects it. Copy all the `.ps1` files to one directory on the server, open PowerShell as Administrator, and run:
+Support usually asks for the same set on every PostgreSQL case. On Windows, one command collects it. Copy `pt-collect.bat` and all the `.ps1` files to one directory on the server, open a command prompt as Administrator, and run:
 
 ```
-PS C:\pt> powershell -ExecutionPolicy Bypass -File .\pt-pg-collect.ps1 -AskPassword -Databases appdb
+C:\pt> pt-collect.bat --out C:\temp\for_percona --ask-password --databases appdb
 ```
 
-It runs `pt-winstat.ps1` for 60 seconds in the background, then `pt-summary.ps1`, `pt-winconfig.ps1`, `pt-winevents.ps1` (7 days), `pt-winnet.ps1`, `pt-wincrash.ps1`, `pt-pg-summary.ps1` and [pg_gather](https://github.com/percona/support-snippets/tree/master/postgresql/pg_gather). The result is one zip file, `C:\pt\collected\pt-collected-<host>-<timestamp>.zip`, ready to attach to the case.
+You can also right-click `pt-collect.bat` and choose **Run as administrator**: it writes to `C:\temp\for_percona` by default and keeps the window open at the end. `pt-collect.bat --help` lists the options (`--port`, `--user`, `--seconds`, `--days`, `--perf`, `--tcpdump`, `--no-pg`). The batch file only translates the options and runs `pt-pg-collect.ps1`, which you can also call directly:
+
+```
+PS C:\pt> powershell -ExecutionPolicy Bypass -File .\pt-pg-collect.ps1 -Out C:\temp\for_percona -AskPassword -Databases appdb
+```
+
+It runs `pt-winstat.ps1` for 60 seconds in the background, then `pt-summary.ps1`, `pt-winconfig.ps1`, `pt-winevents.ps1` (7 days), `pt-winnet.ps1`, `pt-wincrash.ps1`, `pt-pg-summary.ps1` and [pg_gather](https://github.com/percona/support-snippets/tree/master/postgresql/pg_gather). The result is one zip file, `<out>\pt-collected-<host>-<timestamp>.zip`, ready to attach to the case. `--perf` and `--tcpdump` add a CPU trace and a packet capture taken during the same 60 seconds; they are off by default because they add large files.
 
 pg_gather downloads `gather.sql` from GitHub. On a server without internet access, copy the file and pass `-GatherSql C:\path\gather.sql`. The `out-<db>.tsv` files have LF line endings, so the usual pg_gather import works on Linux unchanged.
 
@@ -190,6 +196,16 @@ Each script documents itself: run it with `-Help`. A short guide:
 | `pt-wintcpdump.ps1` | `.\pt-wintcpdump.ps1 -Dest C:\temp\pt -Duration 60` | `capture.pcapng` from `pktmon`, for `tcpdump -r` or Wireshark. Administrator |
 | `pt-winperf.ps1` | `.\pt-winperf.ps1 -Dest C:\temp\pt -Mode cpu` | A `wpr` trace (`.etl`) with CPU stacks (`-Mode cpu`) or file, disk and registry I/O (`-Mode io`), for Windows Performance Analyzer. Administrator |
 | `pt-wincrash.ps1` | `.\pt-wincrash.ps1 -Dest C:\temp\pt` | WER crash reports with faulting module and exception code, LocalDumps and kernel dump settings, existing dumps. `-EnableLocalDumps` prepares for the next crash; `-DumpProcessName postgres` writes dumps now |
+
+# Tests
+
+Every push runs [`tests/Invoke-CITest.ps1`](tests/Invoke-CITest.ps1) on GitHub's Windows Server 2022 and 2025 runners, with Windows PowerShell 5.1 and PowerShell 7, against the PostgreSQL service of the runner image. It runs each tool, checks exit codes, expected files, UTF-8 without BOM and LF line endings, and that the pg_gather output has the `COPY` headers the import needs. The collected files are kept as a build artifact for 14 days, so you can read exactly what a customer would send. PSScriptAnalyzer runs on every push too.
+
+You can run the same test on your own Windows machine with PostgreSQL:
+
+```
+PS C:\pt-windows> $env:PGPASSWORD = '...'; .\tests\Invoke-CITest.ps1 -Dest C:\temp\ci-out
+```
 
 # Privacy and feedback
 

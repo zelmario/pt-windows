@@ -1017,7 +1017,7 @@ function Write-Network($D) {
     }
 
     $conns = @($N.Connections | Where-Object { $_ })
-    if ($N.Connections -ne $null) {
+    if ($conns.Count -gt 0) {
         Section 'Network Connections'
         $remote = @($conns | Where-Object { $_.R -and $_.R -ne '0.0.0.0' -and $_.R -ne '::' })
         $line = { param($k, $n) Say (Fmt '    {0,-15} {1,5}' $k (Fuzz $n)) }
