@@ -59,8 +59,15 @@ jobs:
           # A table with rows, so pg_gather and pt-pg-summary have something to report.
           & "$env:PGBIN\psql.exe" -X -w -h localhost -U postgres -d postgres -c 'create table ci_t as select g as id, md5(g::text) as v from generate_series(1, 100000) g; create index on ci_t (id); analyze ci_t;'
 
-      - name: Run the tools
-        shell: ${{ matrix.shell }}
+      # shell does not accept expressions, so one step per shell.
+      - name: Run the tools (Windows PowerShell 5.1)
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: ./tests/Invoke-CITest.ps1 -Dest "$env:RUNNER_TEMP\ci-out"
+
+      - name: Run the tools (PowerShell 7)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
         run: ./tests/Invoke-CITest.ps1 -Dest "$env:RUNNER_TEMP\ci-out"
 
       # What a customer runs: the batch launcher with Linux-style options.
