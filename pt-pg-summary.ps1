@@ -339,17 +339,21 @@ function Sql-Section([string]$name, [string]$query, [switch]$Expanded) {
 
 $script:LockPages = $null
 function Get-LockPagesSids {
-    if ($null -ne $script:LockPages) { return $script:LockPages }
-    $script:LockPages = @()
+    # The leading comma keeps an empty array an array: PowerShell turns a
+    # returned empty array into $null, which would read as "unknown".
+    if ($null -ne $script:LockPages) { return ,$script:LockPages }
     if (-not $script:IsAdmin) { return $null }
     $tmp = [IO.Path]::GetTempFileName()
     try {
         $null = & secedit.exe /export /cfg $tmp /areas USER_RIGHTS /quiet 2>&1
+        if ($LASTEXITCODE -ne 0) { Warn "secedit /export exit code $LASTEXITCODE"; return $null }
+        # No SeLockMemoryPrivilege line means no account has the privilege.
+        $script:LockPages = @()
         $line = @(Get-Content -LiteralPath $tmp -Encoding Unicode | Where-Object { $_ -match '^SeLockMemoryPrivilege\s*=' })[0]
         if ($line) { $script:LockPages = @(($line -split '=', 2)[1].Split(',') | ForEach-Object { $_.Trim().TrimStart('*') } | Where-Object { $_ }) }
     } catch { Warn "secedit: $($_.Exception.Message)" }
     finally { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
-    $script:LockPages
+    ,$script:LockPages
 }
 
 function Get-AccountSid([string]$account) {
@@ -450,7 +454,7 @@ function Report-Instance($inst, [int]$n) {
         NameVal 'Service' (Fmt '{0} ({1})' $s.Name $s.DisplayName)
         NameVal 'Service state' (Fmt '{0}, start mode {1}' $s.State $s.StartMode)
         NameVal 'Service account' $s.StartName
-        $qf = Safe "${id} sc qfailure" { ,@(& sc.exe qfailure $s.Name 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match 'RESTART|RUN PROCESS|REBOOT' }) }
+        $qf = Safe "${id} sc qfailure" { ,@(& sc.exe qfailure $s.Name 2>&1 | ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '(RESTART|RUN PROCESS|REBOOT)\s+--\s+Delay' } | ForEach-Object { $_ -replace '^FAILURE_ACTIONS\s*:\s*', '' }) }
         if ($null -eq $qf) { NameVal 'Recovery on failure' 'unknown (sc.exe qfailure failed)' }
         elseif ($qf.Count -gt 0) { NameVal 'Recovery on failure' ($qf -join '; ') }
         else { NameVal 'Recovery on failure' 'none configured (the service stays down after a crash)' }
