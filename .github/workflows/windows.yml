@@ -62,7 +62,7 @@ jobs:
           & "$env:PGBIN\psql.exe" -X -w -h localhost -U postgres -d postgres -c 'select version()'
           if ($LASTEXITCODE -ne 0) { throw 'cannot connect to PostgreSQL' }
           # A table with rows, so pg_gather and pt-pg-summary have something to report.
-          & "$env:PGBIN\psql.exe" -X -w -h localhost -U postgres -d postgres -c 'create table ci_t as select g as id, md5(g::text) as v from generate_series(1, 100000) g; create index on ci_t (id); analyze ci_t;'
+          & "$env:PGBIN\psql.exe" -X -w -h localhost -U postgres -d postgres -c 'create database ci;' -c 'create table ci_t as select g as id, md5(g::text) as v from generate_series(1, 100000) g; create index on ci_t (id); analyze ci_t;'
 
       # shell does not accept expressions, so one step per shell.
       - name: Run the tools (Windows PowerShell 5.1)
@@ -83,6 +83,32 @@ jobs:
           call pt-collect.bat --out "%RUNNER_TEMP%\ci-out\for_percona" --seconds 10 --days 1 --databases postgres
           if errorlevel 1 exit /b 1
           dir /b "%RUNNER_TEMP%\ci-out\for_percona\pt-collected-*.zip" || exit /b 1
+
+      # The one-line snippet from the README, run the same way (| iex) with
+      # the local scripts instead of the download. PGPASSWORD is set, so it
+      # does not prompt.
+      - name: Run collect.ps1 with iex (Windows PowerShell 5.1)
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        env:
+          PT_WINDOWS_SRC: ${{ github.workspace }}
+        run: |
+          Get-Content .\collect.ps1 -Raw | Invoke-Expression
+          $z = Get-ChildItem C:\temp\for_percona -Filter 'pt-collected-*.zip'
+          if (-not $z) { throw 'no zip in C:\temp\for_percona' }
+          $z.FullName
+
+      - name: Run collect.ps1 with options (PowerShell 7)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        env:
+          PT_WINDOWS_SRC: ${{ github.workspace }}
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'ci-out\collect-opts'
+          & ([scriptblock]::Create((Get-Content .\collect.ps1 -Raw))) -Dest $d -Count 10 -Days 1 -Databases postgres,ci
+          $z = Get-ChildItem $d -Filter 'pt-collected-*.zip'
+          if (-not $z) { throw "no zip in $d" }
+          $z.FullName
 
       - name: Upload the collected data
         if: always()

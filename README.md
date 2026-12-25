@@ -27,17 +27,27 @@ Planned tools are listed in [ROADMAP.md](ROADMAP.md).
 
 # Quick start: collect everything
 
-Open **PowerShell as Administrator** on the database server and paste this. It downloads the tools to `%TEMP%\pt-windows`, runs all of them, and leaves one zip file in `C:\temp\for_percona`:
+Open **PowerShell as Administrator** on the database server, paste this line, and press Enter:
 
 ```powershell
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 'Tls12'
-$pt = Join-Path $env:TEMP 'pt-windows'
-Invoke-WebRequest 'https://github.com/zelmario/pt-windows/archive/refs/heads/main.zip' -OutFile "$pt.zip" -UseBasicParsing
-Expand-Archive "$pt.zip" $pt -Force
-& "$pt\pt-windows-main\pt-collect.bat" --out C:\temp\for_percona --ask-password
+irm https://raw.githubusercontent.com/zelmario/pt-windows/main/collect.ps1 | iex
 ```
 
-Send `C:\temp\for_percona\pt-collected-<host>-<timestamp>.zip` to Percona Support. Add `--port 5433` or `--databases appdb,sales` when they differ from the defaults (5432, `postgres`).
+[`collect.ps1`](collect.ps1) downloads the tools to `%TEMP%\pt-windows`, runs all of them, and leaves one zip file in `C:\temp\for_percona`. When it finds a PostgreSQL instance, it asks once for the `postgres` password. Without one, it collects operating system data only. Send `C:\temp\for_percona\pt-collected-<host>-<timestamp>.zip` to Percona Support.
+
+It is one line on purpose. Some consoles paste several lines in the wrong order, and then nothing works.
+
+To change an option, such as the port or the databases for pg_gather, use this form. The options are those of [`pt-pg-collect.ps1`](#the-full-postgresql-recipe):
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/zelmario/pt-windows/main/collect.ps1))) -PgPort 5433 -Databases appdb,sales
+```
+
+On Windows Server 2016 and older Windows 10 builds, GitHub may refuse the download until TLS 1.2 is enabled. Paste this line first:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+```
 
 Without internet access on the server, download the [zip of the repository](https://github.com/zelmario/pt-windows/archive/refs/heads/main.zip) on another machine, copy it to the server, extract it, and double-click `pt-collect.bat` (or right-click it and choose **Run as administrator**).
 
